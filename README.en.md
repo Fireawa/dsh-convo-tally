@@ -19,7 +19,7 @@ Expanding **bill** shows the last 7 days with their own totals:
 ## Features
 
 - **Today / total for the current conversation only** — not a global bill.
-- **Team total** — when the conversation has subagents, an extra "team" row shows today / total for the main conversation plus every agent; the bill panel lists the members (each one's own total; names come from `subagentCatalog`).
+- **Subagents included** — when the conversation has subagents, the "this conversation" today / total already covers the main conversation and every agent (all descendants); no separate team row or member list, and the bill's 7-day rows are summed over the whole tree too.
 - **Peak / off-peak badge** — which rate applies right now, and when it flips.
 - **CNY ⇄ USD toggle** — each currency uses DeepSeek's own official price table; **no exchange-rate conversion**.
 - **One-click reset of the total** — display only, this conversation only; "today" is left untouched.
@@ -108,7 +108,7 @@ cost = (uncached_input × miss_rate
 - **Web search is now counted per request**: since 2026-11-01 00:00 Beijing, Search bills ¥5 / $0.75 per 1000 successful requests. The plugin charges one unit per successful web_search call, attributes it to the day the call **started**, and includes it in today / total / bill (the bill footer shows the web share separately).
 - **web_fetch is not counted**: it is served by local HTTP in DSH, not by DeepSeek's Fetch API, so charging it would overstate the bill.
 - **A web_search call with several queries bills per query**: the tool fans out one request per distinct query (identical queries are deduped), so N distinct queries = N searches. Missing or invalid arguments fall back to 1 (a lower bound).
-- **Each agent is metered in its own session** — every agent keeps its own "this conversation" number, while the sidebar "team total" adds the main conversation and all of its origin: subagent descendants. side / rewind / ordinary fork sessions are excluded. Background calls without a `sessionId` (title generation, compaction) are not counted.
+- **Subagents included** — every agent is its own session with its own projection; the sidebar shows the total of the current conversation's agent tree (main conversation + every origin: subagent descendant), without listing members. side / rewind / ordinary fork sessions are excluded. Background calls without a `sessionId` (title generation, compaction) are not counted.
 
 ## Design notes
 

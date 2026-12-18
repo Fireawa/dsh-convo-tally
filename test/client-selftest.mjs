@@ -306,12 +306,21 @@ for (const [label, ctx] of [['空 ctx', {}], ['slots undefined', { slots: undefi
   check(label + ' 不抛异常', threw, false)
 }
 
-console.log('\n[16] 团队费用汇总(主对话 + 智能体)')
+console.log('\n[16] 团队费用汇总(本对话数字 = 整棵树)')
 const stubSlots = { inject: (n, cb) => cb(), register: () => () => {} }
 const mkView = (id, over) => view({ sessionId: id, ...over })
-const rootView = mkView('session-root', { totalCny: 2.52, totalUsd: 0.36, todayCny: 0.40, todayUsd: 0.06 })
-const k1View = mkView('session-k1', { totalCny: 2.51, totalUsd: 0.36, todayCny: 0.50, todayUsd: 0.07 })
-const k2View = mkView('session-k2', { totalCny: 1.28, totalUsd: 0.19, todayCny: 0.20, todayUsd: 0.03 })
+const rootView = mkView('session-root', {
+  totalCny: 2.52, totalUsd: 0.36, todayCny: 0.40, todayUsd: 0.06,
+  days: [{ day: todayK, cny: 1.00, usd: 0.14, calls: 1 }],
+})
+const k1View = mkView('session-k1', {
+  totalCny: 2.51, totalUsd: 0.36, todayCny: 0.50, todayUsd: 0.07,
+  days: [{ day: todayK, cny: 2.00, usd: 0.28, calls: 3 }],
+})
+const k2View = mkView('session-k2', {
+  totalCny: 1.28, totalUsd: 0.19, todayCny: 0.20, todayUsd: 0.03,
+  days: [{ day: yestK, cny: 4.50, usd: 0.63, calls: 5 }],
+})
 const g1View = mkView('session-g1', { totalCny: 0.25, totalUsd: 0.04, todayCny: 0.10, todayUsd: 0.02 })
 const teamList = {
   ids: ['session-root', 'session-k1', 'session-k2', 'session-g1', 'session-side', 'session-fork'],
@@ -332,84 +341,92 @@ const teamList = {
     },
     'session-k2': { id: 'session-k2', parentId: 'session-root', origin: 'subagent', projectionValues: { convoCost: k2View } },
     'session-g1': { id: 'session-g1', parentId: 'session-k1', origin: 'subagent', projectionValues: { convoCost: g1View } },
-    // side / rewind / 普通 fork 都不是智能体,不能进团队合计
+    // side / rewind / 普通 fork 都不是智能体,不能进合计
     'session-side': { id: 'session-side', parentId: 'session-root', origin: 'side', projectionValues: { convoCost: mkView('session-side', { totalCny: 99.99, todayCny: 99.99 }) } },
     'session-fork': { id: 'session-fork', parentId: 'session-root', projectionValues: { convoCost: mkView('session-fork', { totalCny: 88.88, todayCny: 88.88 }) } },
   },
 }
 const teamCtx = () => ({ slots: stubSlots, sessions: { list: { getSnapshot: () => teamList } } })
+const hasTitle = (fragment) => {
+  let found = false
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) { n.forEach(walk); return }
+    if (typeof n.props?.title === 'string' && n.props.title.includes(fragment)) found = true
+    if (n.children) n.children.forEach(walk)
+  }
+  walk(Widget())
+  return found
+}
 exports.apply(teamCtx())
 Probe({ sessionId: 'session-root', useProjection: () => rootView })
 const teamText = textOf(Widget())
-check('显示「团队合计 · 累计」', teamText.includes('团队合计 · 累计'), true)
-check('团队今日 = 1.20', teamText.includes('¥1.20'), true)
-check('团队累计 = 6.56', teamText.includes('¥6.56'), true)
-check('side 会话(99.99)不进团队', teamText.includes('¥99.99'), false)
-check('普通 fork(88.88)不进团队', teamText.includes('¥88.88'), false)
+check('本对话 · 累计 = 整棵树 ¥6.56', teamText.includes('¥6.56'), true)
+check('本对话 · 今日 = 整棵树 ¥1.20', teamText.includes('¥1.20'), true)
+check('不再显示「团队合计」', teamText.includes('团队合计'), false)
+check('side 会话(99.99)不计入', teamText.includes('¥99.99'), false)
+check('普通 fork(88.88)不计入', teamText.includes('¥88.88'), false)
+check('累计 tooltip 提到含 3 个智能体', hasTitle('含 3 个智能体'), true)
 
-// 成员明细(打开账单)
+// 账单:按天是整棵树加总,不再有成员明细
 buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
 const teamBillText = textOf(Widget())
-check('成员明细出现', teamBillText.includes('团队 · 成员明细（4）'), true)
-check('用 catalog 的 name + label', teamBillText.includes('composer · 配乐与音效合成'), true)
-check('孙级成员也在(名字来自父级 catalog)', teamBillText.includes('checker'), true)
-check('根显示为「主对话」', teamBillText.includes('主对话'), true)
+check('账单出现', teamBillText.includes('近 7 天'), true)
+check('今天 = 1.00 + 2.00 = ¥3.00', teamBillText.includes('¥3.00'), true)
+check('今天次数 = 1 + 3 = · 4次', teamBillText.includes('· 4次'), true)
+check('昨天 = ¥4.50', teamBillText.includes('¥4.50'), true)
+check('账单没有成员明细', teamBillText.includes('成员明细'), false)
+check('账单没有智能体名字', teamBillText.includes('composer'), false)
 buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
 
-// 查看子会话:本对话 = 自己,团队合计仍是整棵树
+// 子会话视角:同样显示整棵树的数字,不显示单个成员的金额
 Probe({ sessionId: 'session-k1', useProjection: () => k1View })
 const childText = textOf(Widget())
-check('子会话本对话显示自己 ¥2.51', childText.includes('¥2.51'), true)
-check('子会话仍看到团队合计 ¥6.56', childText.includes('¥6.56'), true)
+check('子会话里累计也是整棵树 ¥6.56', childText.includes('¥6.56'), true)
+check('子会话里今日也是整棵树 ¥1.20', childText.includes('¥1.20'), true)
+check('不再显示单个成员自己的金额 ¥2.51', childText.includes('¥2.51'), false)
 
-// 币种切换跟着团队合计走
+// 币种切换跟着整棵树走
 buttonsOf(Widget()).find(b => ['¥', '$'].includes(b.children[0])).props.onClick()
 const teamUsd = textOf(Widget())
-check('团队合计切美元 $0.95', teamUsd.includes('$0.95'), true)
-check('团队今日切美元 $0.18', teamUsd.includes('$0.18'), true)
+check('切美元后累计 $0.95', teamUsd.includes('$0.95'), true)
+check('切美元后今日 $0.18', teamUsd.includes('$0.18'), true)
 buttonsOf(Widget()).find(b => ['¥', '$'].includes(b.children[0])).props.onClick()
 
-// 重置跟随各自基线:重置主对话 → 团队合计只减少主对话那一份
+// 重置按树根记一条基线:重置一次整个对话(含智能体)的累计归零,今日不动
 Probe({ sessionId: 'session-root', useProjection: () => rootView })
 buttonsOf(Widget()).find(b => b.children[0] === '重置').props.onClick()
 const afterRootReset = textOf(Widget())
-check('重置主对话后团队合计 = 6.56 - 2.52 = ¥4.04', afterRootReset.includes('¥4.04'), true)
+check('重置后累计显示 ¥0.00', afterRootReset.includes('¥0.00'), true)
+check('重置后今日仍为 ¥1.20', afterRootReset.includes('¥1.20'), true)
+check('基线记在树根会话上', JSON.parse(mem.get('dsh-convo-tally/reset'))['session-root'] !== undefined, true)
 mem.delete('dsh-convo-tally/reset')
 
-// 缺投影的成员:不编数字,标 —
+// 缺投影的成员:不编数字,合计只算有数据的,并提示
 const missingList = {
   ids: ['session-root', 'session-k1'],
   byId: {
-    'session-root': { id: 'session-root', projectionValues: { convoCost: rootView, subagentCatalog: [{ id: 'session-k1', name: 'composer' }] } },
+    'session-root': { id: 'session-root', projectionValues: { convoCost: rootView } },
     'session-k1': { id: 'session-k1', parentId: 'session-root', origin: 'subagent' },
   },
 }
 exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => missingList } } })
 Probe({ sessionId: 'session-root', useProjection: () => rootView })
 const missingText = textOf(Widget())
-check('缺投影时团队合计只算有数据的(¥2.52)', missingText.includes('¥2.52'), true)
-check('标题提示暂无数据', (() => {
-  let found = false
-  const walk = n => {
-    if (!n || typeof n !== 'object') return
-    if (Array.isArray(n)) { n.forEach(walk); return }
-    if (typeof n.props?.title === 'string' && n.props.title.includes('暂无数据')) found = true
-    if (n.children) n.children.forEach(walk)
-  }
-  walk(Widget())
-  return found
-})(), true)
+check('缺投影时合计只算有数据的(¥2.52)', missingText.includes('¥2.52'), true)
+check('标题提示暂无数据', hasTitle('暂无数据'), true)
 
-// 只有自己的列表:不显示团队行
+// 单人对话:正常显示自己的数字,不出现团队字样
 const singleList = {
   ids: ['session-alone'],
   byId: { 'session-alone': { id: 'session-alone', projectionValues: { convoCost: mkView('session-alone') } } },
 }
 exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => singleList } } })
 Probe({ sessionId: 'session-alone', useProjection: () => mkView('session-alone') })
-check('单人树不显示团队行', textOf(Widget()).includes('团队合计'), false)
+check('单人对话显示自己的累计 ¥12.34', textOf(Widget()).includes('¥12.34'), true)
+check('单人对话不出现团队字样', textOf(Widget()).includes('团队'), false)
 
-// 父会话已不在列表(归档/裁剪):树根保留为缺失的父级,当前会话照常计入,并标暂无数据
+// 父会话已不在列表(归档/裁剪):结构保留,当前会话照常计入,并标暂无数据
 const orphanList = {
   ids: ['session-child'],
   byId: {
@@ -422,33 +439,22 @@ const orphanList = {
 exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => orphanList } } })
 Probe({ sessionId: 'session-child', useProjection: () => mkView('session-child', { totalCny: 1.5, todayCny: 1.5 }) })
 const orphanText = textOf(Widget())
-check('缺父级时仍显示团队行', orphanText.includes('团队合计'), true)
-check('缺父级时团队合计只算当前会话(¥1.50)', orphanText.includes('¥1.50'), true)
-check('缺父级时提示暂无数据', (() => {
-  let found = false
-  const walk = n => {
-    if (!n || typeof n !== 'object') return
-    if (Array.isArray(n)) { n.forEach(walk); return }
-    if (typeof n.props?.title === 'string' && n.props.title.includes('暂无数据')) found = true
-    if (n.children) n.children.forEach(walk)
-  }
-  walk(Widget())
-  return found
-})(), true)
+check('缺父级时合计仍是 ¥1.50', orphanText.includes('¥1.50'), true)
+check('缺父级时提示暂无数据', hasTitle('暂无数据'), true)
 
-// 当前会话自己的投影暂时取不到(useProjection → undefined):即使本对话显示 —,
-// 只要还知道 sessionId,团队仍要从列表里算出来。
+// 当前会话自己的投影暂时取不到:只要还知道 sessionId,合计仍从列表里算出来
 exports.apply(teamCtx())
 Probe({ sessionId: 'session-k2', useProjection: () => undefined })
 const noSelfText = textOf(Widget())
-check('自己的投影缺失时团队行仍在', noSelfText.includes('团队合计 · 累计'), true)
-check('自己的投影缺失时团队合计仍为 ¥6.56', noSelfText.includes('¥6.56'), true)
-check('自己的投影缺失时本对话显示 —', noSelfText.includes('本对话 · 累计 —'), true)
+check('自己的投影缺失时累计仍为整棵树 ¥6.56', noSelfText.includes('¥6.56'), true)
+check('自己的投影缺失时今日仍为 ¥1.20', noSelfText.includes('¥1.20'), true)
 
-// 拿不到会话服务 → 退化为只看本对话(不显示团队行)
+// 拿不到会话服务 → 退化为只看当前会话自己的数字
 exports.apply({ slots: stubSlots })
 Probe({ sessionId: 'session-root', useProjection: () => rootView })
-check('无会话服务时不显示团队行', textOf(Widget()).includes('团队合计'), false)
+const noSvcText = textOf(Widget())
+check('无会话服务时显示自己的累计 ¥2.52', noSvcText.includes('¥2.52'), true)
+check('无会话服务时今日显示自己的 ¥0.40', noSvcText.includes('¥0.40'), true)
 
 console.log('\n' + (failed === 0 ? '全部通过' : failed + ' 项失败'))
 process.exit(failed === 0 ? 0 : 1)

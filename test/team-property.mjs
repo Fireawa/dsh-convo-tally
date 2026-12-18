@@ -1,6 +1,9 @@
 /**
  * 团队聚合属性测试:随机会话图 × 独立参考实现。
  *
+ * 期望:侧栏只显示「本对话 · 累计」,但该数字是整棵树(主对话 + 全部智能体)的合计;
+ * 不再出现「团队合计」字样。
+ *
  * 覆盖真实数据里不常见的结构:缺失父级、环、多层子代理、side/rewind/普通 fork、
  * 缺投影、今日跨天、当前会话自己投影缺失。
  *
@@ -118,6 +121,7 @@ const int = n => Math.floor(random() * n)
 const ORIGINS = [undefined, undefined, undefined, 'subagent', 'subagent', 'side', 'rewind']
 
 let mismatches = 0
+let teamLabelSeen = 0
 let single = 0
 let noSelfView = 0
 const RUNS = 500
@@ -151,13 +155,20 @@ for (let iter = 0; iter < RUNS; iter++) {
   Probe({ sessionId: current, useProjection: () => selfView })
   const tree = Widget()
   const want = reference(byId, current)
-  const row = rowText(tree, '团队合计 · 累计')
+  const row = rowText(tree, '本对话 · 累计')
+  const allText = textOf(tree)
+  if (allText.includes('团队合计')) teamLabelSeen += 1
   if (want.ids.length <= 1) {
     single += 1
-    if (row !== null) mismatches += 1
+    const own = byId[current].projectionValues?.convoCost
+    const expect = own === undefined ? '本对话 · 累计 —' : '本对话 · 累计 ¥' + own.totalCny.toFixed(2)
+    if (row === null || row.replace(/\s+/g, '') !== expect.replace(/\s+/g, '')) {
+      mismatches += 1
+      if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 单人 期望 [' + expect + '] 实际 [' + row + ']')
+    }
     continue
   }
-  const expect = '团队合计 · 累计 ¥' + want.total.toFixed(2)
+  const expect = '本对话 · 累计 ¥' + want.total.toFixed(2)
   if (row === null || row.replace(/\s+/g, '') !== expect.replace(/\s+/g, '')) {
     mismatches += 1
     if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 期望 [' + expect + '] 实际 [' + row + '] total=' + want.total + ' ids=' + want.ids.length)
@@ -165,8 +176,9 @@ for (let iter = 0; iter < RUNS; iter++) {
 }
 
 console.log('\n[1] 随机会话图(' + RUNS + ' 个)与独立参考一致')
-check('团队合计显示值全部一致', mismatches, 0)
-check('单人树不出现团队行(' + single + ' 个)', single > 0, true)
+check('本对话 · 累计(含智能体合计)显示值全部一致', mismatches, 0)
+check('不再出现「团队合计」字样', teamLabelSeen, 0)
+check('单人会话覆盖(' + single + ' 个)', single > 0, true)
 check('覆盖到"当前会话无自身投影"的情况(' + noSelfView + ' 个)', noSelfView > 0, true)
 
 console.log('\n' + (failed === 0 ? '全部通过' : failed + ' 项失败'))
