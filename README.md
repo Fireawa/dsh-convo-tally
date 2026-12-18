@@ -144,7 +144,7 @@ dsh plugin --profile web remove dsh-convo-tally
 ## 自测
 
 ```bash
-npm test        # 三套离线测试：计价折叠 / 客户端渲染 / 两份时刻表一致性
+npm test        # 五套离线测试：计价折叠 / 客户端渲染 / 时刻表一致性 / 折叠属性 / 团队聚合属性
 npm run check   # 语法检查 + npm test
 ```
 
@@ -156,7 +156,7 @@ npm run check   # 语法检查 + npm test
 lib/index.js       宿主侧：注册 convoCost 会话投影（折叠 + 双币计价）
 lib/pricing.js     官方价目表、峰谷判定、花费计算（纯函数）
 lib/client.js      浏览器侧：探针 + 侧栏渲染 + 两个按钮
-test/              selftest / client-selftest / consistency
+test/              selftest / client-selftest / consistency / property / team-property
 ```
 
 ## 许可

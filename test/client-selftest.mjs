@@ -400,6 +400,51 @@ check('标题提示暂无数据', (() => {
   return found
 })(), true)
 
+// 只有自己的列表:不显示团队行
+const singleList = {
+  ids: ['session-alone'],
+  byId: { 'session-alone': { id: 'session-alone', projectionValues: { convoCost: mkView('session-alone') } } },
+}
+exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => singleList } } })
+Probe({ sessionId: 'session-alone', useProjection: () => mkView('session-alone') })
+check('单人树不显示团队行', textOf(Widget()).includes('团队合计'), false)
+
+// 父会话已不在列表(归档/裁剪):树根保留为缺失的父级,当前会话照常计入,并标暂无数据
+const orphanList = {
+  ids: ['session-child'],
+  byId: {
+    'session-child': {
+      id: 'session-child', parentId: 'session-missing', origin: 'subagent',
+      projectionValues: { convoCost: mkView('session-child', { totalCny: 1.5, todayCny: 1.5 }) },
+    },
+  },
+}
+exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => orphanList } } })
+Probe({ sessionId: 'session-child', useProjection: () => mkView('session-child', { totalCny: 1.5, todayCny: 1.5 }) })
+const orphanText = textOf(Widget())
+check('缺父级时仍显示团队行', orphanText.includes('团队合计'), true)
+check('缺父级时团队合计只算当前会话(¥1.50)', orphanText.includes('¥1.50'), true)
+check('缺父级时提示暂无数据', (() => {
+  let found = false
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) { n.forEach(walk); return }
+    if (typeof n.props?.title === 'string' && n.props.title.includes('暂无数据')) found = true
+    if (n.children) n.children.forEach(walk)
+  }
+  walk(Widget())
+  return found
+})(), true)
+
+// 当前会话自己的投影暂时取不到(useProjection → undefined):即使本对话显示 —,
+// 只要还知道 sessionId,团队仍要从列表里算出来。
+exports.apply(teamCtx())
+Probe({ sessionId: 'session-k2', useProjection: () => undefined })
+const noSelfText = textOf(Widget())
+check('自己的投影缺失时团队行仍在', noSelfText.includes('团队合计 · 累计'), true)
+check('自己的投影缺失时团队合计仍为 ¥6.56', noSelfText.includes('¥6.56'), true)
+check('自己的投影缺失时本对话显示 —', noSelfText.includes('本对话 · 累计 —'), true)
+
 // 拿不到会话服务 → 退化为只看本对话(不显示团队行)
 exports.apply({ slots: stubSlots })
 Probe({ sessionId: 'session-root', useProjection: () => rootView })

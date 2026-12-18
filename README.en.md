@@ -139,7 +139,7 @@ Wrong totals usually come from wrong folding, not wrong arithmetic. This mirrors
 ## Tests
 
 ```bash
-npm test        # three offline suites: pricing/fold, client rendering, schedule consistency
+npm test        # five offline suites: pricing/fold, client rendering, schedule consistency, fold property, team-aggregation property
 npm run check   # syntax checks + tests
 ```
 
@@ -151,7 +151,7 @@ The offline suites do not need DSH. CI runs them on Node 20 and 22.
 lib/index.js       host: registers the convoCost session projection (fold + dual-currency pricing)
 lib/pricing.js     official price tables, peak-window logic, cost math (pure functions)
 lib/client.js      browser: the probe, the sidebar widget, the two buttons
-test/              selftest / client-selftest / consistency
+test/              selftest / client-selftest / consistency / property / team-property
 ```
 
 ## License
