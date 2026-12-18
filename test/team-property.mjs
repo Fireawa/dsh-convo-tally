@@ -155,28 +155,33 @@ for (let iter = 0; iter < RUNS; iter++) {
   Probe({ sessionId: current, useProjection: () => selfView })
   const tree = Widget()
   const want = reference(byId, current)
-  const row = rowText(tree, '本对话 · 累计')
+  const totalRow = rowText(tree, '本对话 · 累计')
+  const todayRow = rowText(tree, '本对话 · 今日')
   const allText = textOf(tree)
   if (allText.includes('团队合计')) teamLabelSeen += 1
+  const norm = s => (s === null ? null : s.replace(/\s+/g, ''))
+  const eq = (a, b) => norm(a) === norm(b)
   if (want.ids.length <= 1) {
     single += 1
     const own = byId[current].projectionValues?.convoCost
-    const expect = own === undefined ? '本对话 · 累计 —' : '本对话 · 累计 ¥' + own.totalCny.toFixed(2)
-    if (row === null || row.replace(/\s+/g, '') !== expect.replace(/\s+/g, '')) {
+    const expTotal = own === undefined ? '本对话 · 累计 —' : '本对话 · 累计 ¥' + own.totalCny.toFixed(2)
+    const expToday = own === undefined ? '本对话 · 今日 —' : '本对话 · 今日 ¥' + (Number(own.todayCny) || 0).toFixed(2)
+    if (!eq(totalRow, expTotal) || !eq(todayRow, expToday)) {
       mismatches += 1
-      if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 单人 期望 [' + expect + '] 实际 [' + row + ']')
+      if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 单人 累计[' + totalRow + '] 今日[' + todayRow + ']')
     }
     continue
   }
-  const expect = '本对话 · 累计 ¥' + want.total.toFixed(2)
-  if (row === null || row.replace(/\s+/g, '') !== expect.replace(/\s+/g, '')) {
+  const expTotal = '本对话 · 累计 ¥' + want.total.toFixed(2)
+  const expToday = '本对话 · 今日 ¥' + want.today.toFixed(2)
+  if (!eq(totalRow, expTotal) || !eq(todayRow, expToday)) {
     mismatches += 1
-    if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 期望 [' + expect + '] 实际 [' + row + '] total=' + want.total + ' ids=' + want.ids.length)
+    if (mismatches <= 3) console.log('  ✗ iter ' + iter + ' 累计期望[' + expTotal + '] 实际[' + totalRow + '] 今日期望[' + expToday + '] 实际[' + todayRow + ']')
   }
 }
 
 console.log('\n[1] 随机会话图(' + RUNS + ' 个)与独立参考一致')
-check('本对话 · 累计(含智能体合计)显示值全部一致', mismatches, 0)
+check('本对话 · 累计 与 今日(含智能体合计)显示值全部一致', mismatches, 0)
 check('不再出现「团队合计」字样', teamLabelSeen, 0)
 check('单人会话覆盖(' + single + ' 个)', single > 0, true)
 check('覆盖到"当前会话无自身投影"的情况(' + noSelfView + ' 个)', noSelfView > 0, true)

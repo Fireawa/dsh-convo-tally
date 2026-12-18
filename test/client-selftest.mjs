@@ -311,10 +311,12 @@ const stubSlots = { inject: (n, cb) => cb(), register: () => () => {} }
 const mkView = (id, over) => view({ sessionId: id, ...over })
 const rootView = mkView('session-root', {
   totalCny: 2.52, totalUsd: 0.36, todayCny: 0.40, todayUsd: 0.06,
+  web: { calls: 2, cny: 0.01, usd: 0.0015 }, unpriced: 1,
   days: [{ day: todayK, cny: 1.00, usd: 0.14, calls: 1 }],
 })
 const k1View = mkView('session-k1', {
   totalCny: 2.51, totalUsd: 0.36, todayCny: 0.50, todayUsd: 0.07,
+  web: { calls: 3, cny: 0.02, usd: 0.003 }, unpriced: 2,
   days: [{ day: todayK, cny: 2.00, usd: 0.28, calls: 3 }],
 })
 const k2View = mkView('session-k2', {
@@ -367,6 +369,8 @@ check('不再显示「团队合计」', teamText.includes('团队合计'), false
 check('side 会话(99.99)不计入', teamText.includes('¥99.99'), false)
 check('普通 fork(88.88)不计入', teamText.includes('¥88.88'), false)
 check('累计 tooltip 提到含 3 个智能体', hasTitle('含 3 个智能体'), true)
+check('网页搜索按整棵树加总(2+3 次)', hasTitle('含网页搜索 5 次 ¥0.03'), true)
+check('未计价次数按整棵树加总(1+2 次)', teamText.includes('3 次调用模型未知,未计价'), true)
 
 // 账单:按天是整棵树加总,不再有成员明细
 buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
@@ -377,6 +381,7 @@ check('今天次数 = 1 + 3 = · 4次', teamBillText.includes('· 4次'), true)
 check('昨天 = ¥4.50', teamBillText.includes('¥4.50'), true)
 check('账单没有成员明细', teamBillText.includes('成员明细'), false)
 check('账单没有智能体名字', teamBillText.includes('composer'), false)
+check('账单底部网页搜索按整棵树(5 次)', teamBillText.includes('累计含网页搜索 5 次'), true)
 buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
 
 // 子会话视角:同样显示整棵树的数字,不显示单个成员的金额
@@ -400,6 +405,17 @@ const afterRootReset = textOf(Widget())
 check('重置后累计显示 ¥0.00', afterRootReset.includes('¥0.00'), true)
 check('重置后今日仍为 ¥1.20', afterRootReset.includes('¥1.20'), true)
 check('基线记在树根会话上', JSON.parse(mem.get('dsh-convo-tally/reset'))['session-root'] !== undefined, true)
+mem.delete('dsh-convo-tally/reset')
+
+// 在子会话里点重置:基线仍记在树根,根/子两个视图都归零
+Probe({ sessionId: 'session-k1', useProjection: () => k1View })
+buttonsOf(Widget()).find(b => b.children[0] === '重置').props.onClick()
+check('子会话重置后基线也记在树根', JSON.parse(mem.get('dsh-convo-tally/reset'))['session-root'] !== undefined, true)
+check('子会话重置后累计显示 ¥0.00', textOf(Widget()).includes('¥0.00'), true)
+Probe({ sessionId: 'session-root', useProjection: () => rootView })
+const rootAfterChildReset = textOf(Widget())
+check('根视图同样归零 ¥0.00', rootAfterChildReset.includes('¥0.00'), true)
+check('根视图今日仍是 ¥1.20', rootAfterChildReset.includes('¥1.20'), true)
 mem.delete('dsh-convo-tally/reset')
 
 // 缺投影的成员:不编数字,合计只算有数据的,并提示
