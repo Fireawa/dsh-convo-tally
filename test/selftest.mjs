@@ -369,6 +369,8 @@ check('北京日界', beijingDayKey(Date.parse('2026-10-24T15:59:59Z')), '2026-1
 // 必须是 3:DSH 的 restore() 在「行版本不匹配且 baseSeq > 0」时直接抛错,
 // 已有会话不能靠 bump stateVersion 来迁移,只能让 schema 向后兼容。
 check('stateVersion = 3(不能 bump,见 daysOf 注释)', P.stateVersion, 3)
+// 客户端做团队汇总要靠会话列表的 summary 投影带本投影值;显式声明防宿主改默认值。
+check('wire.summary = true(客户端团队汇总依赖)', P.wire.summary, true)
 
 console.log('\n' + (failed === 0 ? '全部通过' : failed + ' 项失败'))
 process.exit(failed === 0 ? 0 : 1)

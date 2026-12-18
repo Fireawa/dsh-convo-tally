@@ -92,7 +92,7 @@ const view = over => ({
 console.log('\n[1] bundle 注册')
 check('只注册一个模块', loaded.length, 1)
 check('模块 id', loaded[0].id, 'dsh-convo-tally')
-check('inject 含 slots', JSON.stringify(exports.inject), JSON.stringify(['slots']))
+check('inject 含 slots 与 sessions', JSON.stringify(exports.inject), JSON.stringify(['slots', 'sessions']))
 check('注入了一条样式', styles.length, 1)
 
 console.log('\n[2] 两个贡献')
@@ -305,6 +305,105 @@ for (const [label, ctx] of [['空 ctx', {}], ['slots undefined', { slots: undefi
   try { exports.apply(ctx) } catch (err) { threw = true }
   check(label + ' 不抛异常', threw, false)
 }
+
+console.log('\n[16] 团队费用汇总(主对话 + 智能体)')
+const stubSlots = { inject: (n, cb) => cb(), register: () => () => {} }
+const mkView = (id, over) => view({ sessionId: id, ...over })
+const rootView = mkView('session-root', { totalCny: 2.52, totalUsd: 0.36, todayCny: 0.40, todayUsd: 0.06 })
+const k1View = mkView('session-k1', { totalCny: 2.51, totalUsd: 0.36, todayCny: 0.50, todayUsd: 0.07 })
+const k2View = mkView('session-k2', { totalCny: 1.28, totalUsd: 0.19, todayCny: 0.20, todayUsd: 0.03 })
+const g1View = mkView('session-g1', { totalCny: 0.25, totalUsd: 0.04, todayCny: 0.10, todayUsd: 0.02 })
+const teamList = {
+  ids: ['session-root', 'session-k1', 'session-k2', 'session-g1', 'session-side', 'session-fork'],
+  byId: {
+    'session-root': {
+      id: 'session-root', displayTitle: '主对话',
+      projectionValues: {
+        convoCost: rootView,
+        subagentCatalog: [
+          { id: 'session-k1', name: 'composer', label: '配乐与音效合成' },
+          { id: 'session-k2', name: 'encoder', label: '4K60 视频编码模块' },
+        ],
+      },
+    },
+    'session-k1': {
+      id: 'session-k1', parentId: 'session-root', origin: 'subagent',
+      projectionValues: { convoCost: k1View, subagentCatalog: [{ id: 'session-g1', name: 'checker' }] },
+    },
+    'session-k2': { id: 'session-k2', parentId: 'session-root', origin: 'subagent', projectionValues: { convoCost: k2View } },
+    'session-g1': { id: 'session-g1', parentId: 'session-k1', origin: 'subagent', projectionValues: { convoCost: g1View } },
+    // side / rewind / 普通 fork 都不是智能体,不能进团队合计
+    'session-side': { id: 'session-side', parentId: 'session-root', origin: 'side', projectionValues: { convoCost: mkView('session-side', { totalCny: 99.99, todayCny: 99.99 }) } },
+    'session-fork': { id: 'session-fork', parentId: 'session-root', projectionValues: { convoCost: mkView('session-fork', { totalCny: 88.88, todayCny: 88.88 }) } },
+  },
+}
+const teamCtx = () => ({ slots: stubSlots, sessions: { list: { getSnapshot: () => teamList } } })
+exports.apply(teamCtx())
+Probe({ sessionId: 'session-root', useProjection: () => rootView })
+const teamText = textOf(Widget())
+check('显示「团队合计 · 累计」', teamText.includes('团队合计 · 累计'), true)
+check('团队今日 = 1.20', teamText.includes('¥1.20'), true)
+check('团队累计 = 6.56', teamText.includes('¥6.56'), true)
+check('side 会话(99.99)不进团队', teamText.includes('¥99.99'), false)
+check('普通 fork(88.88)不进团队', teamText.includes('¥88.88'), false)
+
+// 成员明细(打开账单)
+buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
+const teamBillText = textOf(Widget())
+check('成员明细出现', teamBillText.includes('团队 · 成员明细（4）'), true)
+check('用 catalog 的 name + label', teamBillText.includes('composer · 配乐与音效合成'), true)
+check('孙级成员也在(名字来自父级 catalog)', teamBillText.includes('checker'), true)
+check('根显示为「主对话」', teamBillText.includes('主对话'), true)
+buttonsOf(Widget()).find(b => b.children[0] === '账单').props.onClick()
+
+// 查看子会话:本对话 = 自己,团队合计仍是整棵树
+Probe({ sessionId: 'session-k1', useProjection: () => k1View })
+const childText = textOf(Widget())
+check('子会话本对话显示自己 ¥2.51', childText.includes('¥2.51'), true)
+check('子会话仍看到团队合计 ¥6.56', childText.includes('¥6.56'), true)
+
+// 币种切换跟着团队合计走
+buttonsOf(Widget()).find(b => ['¥', '$'].includes(b.children[0])).props.onClick()
+const teamUsd = textOf(Widget())
+check('团队合计切美元 $0.95', teamUsd.includes('$0.95'), true)
+check('团队今日切美元 $0.18', teamUsd.includes('$0.18'), true)
+buttonsOf(Widget()).find(b => ['¥', '$'].includes(b.children[0])).props.onClick()
+
+// 重置跟随各自基线:重置主对话 → 团队合计只减少主对话那一份
+Probe({ sessionId: 'session-root', useProjection: () => rootView })
+buttonsOf(Widget()).find(b => b.children[0] === '重置').props.onClick()
+const afterRootReset = textOf(Widget())
+check('重置主对话后团队合计 = 6.56 - 2.52 = ¥4.04', afterRootReset.includes('¥4.04'), true)
+mem.delete('dsh-convo-tally/reset')
+
+// 缺投影的成员:不编数字,标 —
+const missingList = {
+  ids: ['session-root', 'session-k1'],
+  byId: {
+    'session-root': { id: 'session-root', projectionValues: { convoCost: rootView, subagentCatalog: [{ id: 'session-k1', name: 'composer' }] } },
+    'session-k1': { id: 'session-k1', parentId: 'session-root', origin: 'subagent' },
+  },
+}
+exports.apply({ slots: stubSlots, sessions: { list: { getSnapshot: () => missingList } } })
+Probe({ sessionId: 'session-root', useProjection: () => rootView })
+const missingText = textOf(Widget())
+check('缺投影时团队合计只算有数据的(¥2.52)', missingText.includes('¥2.52'), true)
+check('标题提示暂无数据', (() => {
+  let found = false
+  const walk = n => {
+    if (!n || typeof n !== 'object') return
+    if (Array.isArray(n)) { n.forEach(walk); return }
+    if (typeof n.props?.title === 'string' && n.props.title.includes('暂无数据')) found = true
+    if (n.children) n.children.forEach(walk)
+  }
+  walk(Widget())
+  return found
+})(), true)
+
+// 拿不到会话服务 → 退化为只看本对话(不显示团队行)
+exports.apply({ slots: stubSlots })
+Probe({ sessionId: 'session-root', useProjection: () => rootView })
+check('无会话服务时不显示团队行', textOf(Widget()).includes('团队合计'), false)
 
 console.log('\n' + (failed === 0 ? '全部通过' : failed + ' 项失败'))
 process.exit(failed === 0 ? 0 : 1)
